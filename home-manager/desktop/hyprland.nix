@@ -37,7 +37,8 @@ let
       "http://100.83.180.41:9119/models" \
       "https://ollama.com/settings" \
       "https://chatgpt.com/codex/cloud/settings/analytics" \
-      "https://openrouter.ai/activity"
+      "https://openrouter.ai/activity" \
+      "https://claude.ai/new#settings/usage"
   '';
 
   screenshotFull = pkgs.writeShellScriptBin "screenshot-full" ''
