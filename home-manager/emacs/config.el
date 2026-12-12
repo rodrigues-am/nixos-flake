@@ -101,15 +101,14 @@
 
 (use-package! org-modern
   :after org
-  :hook
-  (org-mode . org-modern-mode)
+  :hook (org-mode . org-modern-mode)
   :custom
   (org-hide-emphasis-markers t)
   (org-pretty-entities t)
   (org-ellipsis "…")
-  (org-modern-star '("" "" "⍟" "⋄" "✸" "✿")))
-
-(with-eval-after-load 'org (global-org-modern-mode))
+  ;; Versões recentes usam `replace' e uma variável separada para os símbolos.
+  (org-modern-star 'replace)
+  (org-modern-replace-stars '("" "" "⍟" "⋄" "✸" "✿")))
 
 (setq org-todo-keywords
       '((sequence "TODO(t)" "READ(l)" "HOLD(h)" "IDEA(i)" "|" "DONE(d)" "KILL(k)")))
@@ -371,38 +370,30 @@ The cursor becomes a blinking bar, per `amr/cursor-type-mode'."
                  ("\\subsection{%s}" . "\\subsection*{%s}")
                  ("\\subsubsection{%s}" . "\\subsubsection*{%s}")
                  ("\\paragraph{%s}" . "\\paragraph*{%s}")
-                 ("\\subparagraph{%s}" . "\\subparagraph*{%s}"))))
-
-(with-eval-after-load "ox-latex"
-  (add-to-list 'org-latex-classes
-               '("tuftebook"
-                 "\\documentclass{tufte-book}\n
-\\usepackage{color}
-\\usepackage{amssymb}
-\\usepackage{gensymb}
-\\usepackage{nicefrac}
-\\usepackage{units}"
-                 ("\\section{%s}" . "\\section*{%s}")
-                 ("\\subsection{%s}" . "\\subsection*{%s}")
-                 ("\\paragraph{%s}" . "\\paragraph*{%s}")
                  ("\\subparagraph{%s}" . "\\subparagraph*{%s}")))
 
-  ;; tufte-handout class for writing classy handouts and papers
-  ;;(require 'org-latex)
+  (add-to-list 'org-latex-classes
+               '("tuftebook"
+                 "\\documentclass{tufte-book}
+\\usepackage{amsmath,amssymb}
+[NO-DEFAULT-PACKAGES]
+[PACKAGES]
+[EXTRA]"
+                 ("\\chapter{%s}" . "\\chapter*{%s}")
+                 ("\\section{%s}" . "\\section*{%s}")
+                 ("\\subsection{%s}" . "\\subsection*{%s}")
+                 ("\\subsubsection{%s}" . "\\subsubsection*{%s}")))
+
   (add-to-list 'org-latex-classes
                '("tuftehandout"
                  "\\documentclass{tufte-handout}
-\\usepackage{color}
-\\usepackage{amssymb}
-\\usepackage{amsmath}
-\\usepackage{gensymb}
-\\usepackage{nicefrac}
-\\usepackage{units}"
+\\usepackage{amsmath,amssymb}
+[NO-DEFAULT-PACKAGES]
+[PACKAGES]
+[EXTRA]"
                  ("\\section{%s}" . "\\section*{%s}")
                  ("\\subsection{%s}" . "\\subsection*{%s}")
-                 ("\\paragraph{%s}" . "\\paragraph*{%s}")
-                 ("\\subparagraph{%s}" . "\\subparagraph*{%s}"))))
-  ;; Plain text
+                 ("\\subsubsection{%s}" . "\\subsubsection*{%s}"))))
 
 (after! projectile
           (setq projectile-project-root-files-bottom-up
@@ -729,47 +720,40 @@ If no result tag is present on the heading, start by adding deferido."
 (use-package! gptel
   :commands (gptel gptel-menu gptel-send)
   :custom
-  (gptel-model "xiaomi/mimo-v2-pro")
+  (gptel-model 'glm-5.3-flash)
   (gptel-default-mode 'org-mode)
   (gptel-directives
-   '((default . "Responda de maneira consisa na mesma língua em que foi perguntado.")
-     (writing . "Responda de maneira consisa na mesma língua em que foi perguntado.")
-     (programming . "Você é um programador experiênte que gosta muito de elisp.")
-     (chat . "Responda de maneira consisa na mesma língua em que foi perguntado.")))
+   '((default . "Responda de maneira concisa na mesma língua em que foi perguntado.")
+     (writing . "Responda de maneira concisa na mesma língua em que foi perguntado.")
+     (programming . "Você é um programador experiente que gosta muito de elisp.")
+     (chat . "Responda de maneira concisa na mesma língua em que foi perguntado.")))
   :config
-  (gptel-make-ollama
+  (require 'auth-source)
+  (require 'gptel-ollama)
+  (require 'gptel-openai)
+  (defun amr/gptel-auth-secret (host user)
+    "Obter segredo de HOST e USER sem armazená-lo na configuração."
+    (let* ((entry (car (auth-source-search :host host :user user :max 1 :require '(:secret))))
+           (secret (plist-get entry :secret)))
+      (unless secret (error "Credencial não encontrada para %s (%s)" host user))
+      (if (functionp secret) (funcall secret) secret)))
+
+  (setq gptel-backend
+        (gptel-make-ollama
       "Ollama"
-    :host "localhost:11434"
+    :host "ollama.com"
+    :protocol "https"
     :stream t
-    :key (lambda ()
-           (let ((match (auth-source-search :host "ollama.com" :user "ollama_key")))
-             (if match
-                 (let ((secret (plist-get (car match) :secret)))
-                   (if (functionp secret) (funcall secret) secret))
-               (error "API Key para Ollama não encontrada no auth-source!"))))
-    :models '(qwen3.5:9b
-              qwen3.5:4b
-              gemma4:e4b
-              gemma4:31b
-              granite3.3:8b
-              translategemma:12b
-              deepseek-ocr:3b
-              glm-5.1:cloud
-              minimax-m2.7:cloud
-              gemma4:31b-cloud
-              qwen3.5:cloud ))
+    :header (lambda (&optional _backend)
+              `(("Authorization" . ,(concat "Bearer " (amr/gptel-auth-secret "ollama.com" "ollama_key")))))
+    :models '(glm-5.3-flash deepseek-v4.1-flash)))
 
   (gptel-make-openai
       "OpenRouter"
     :host "openrouter.ai"
     :endpoint "/api/v1/chat/completions"
     :stream t
-    :key (lambda ()
-           (let ((match (auth-source-search :host "openrouter.ai" :user "emacs_key")))
-             (if match
-                 (let ((secret (plist-get (car match) :secret)))
-                   (if (functionp secret) (funcall secret) secret))
-               (error "API Key para OpenRouter não encontrada no auth-source!"))))
+    :key (lambda () (amr/gptel-auth-secret "openrouter.ai" "emacs_key"))
     :models '(google/gemma-4-26b-a4b-it
               google/gemma-4-31b-it
               qwen/qwen3.6-plus
@@ -787,6 +771,12 @@ If no result tag is present on the heading, start by adding deferido."
               openai/gpt-5.4-nano
               qwen/qwen3.5-35b-a3b))
 
+  ;; Sem :models: mantém o catálogo do próprio gptel para a API OpenAI.
+  (gptel-make-openai
+      "OpenAI"
+    :stream t
+    :key (lambda () (amr/gptel-auth-secret "api.openai.com" "apikey")))
+
   (gptel-make-openai
       "Hermes"
     :host "100.83.180.41:8642"
@@ -801,7 +791,14 @@ If no result tag is present on the heading, start by adding deferido."
               (with-temp-buffer
                 (insert-file-contents key-file)
                 (buffer-string)))))
-    :models '(hermes-agent)))
+    :models '(hermes-agent))
+
+  ;; Ordem de apresentação no menu, não fallback automático entre provedores.
+  (let* ((preferred '("Ollama" "OpenRouter" "OpenAI" "Hermes"))
+         (known gptel--known-backends))
+    (setq gptel--known-backends
+          (append (delq nil (mapcar (lambda (name) (assoc name known)) preferred))
+                  (cl-remove-if (lambda (entry) (member (car entry) preferred)) known)))))
 
 (use-package! agent-shell
   ;; Carrega o pacote durante a inicialização. Isso evita depender apenas dos
